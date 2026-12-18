@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agukrapo/go-http-client/internal/contexts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -65,7 +66,10 @@ func TestClient_Do(t *testing.T) {
 				return 0
 			}
 
-			res, err := client.Do(&http.Request{})
+			req, err := http.NewRequestWithContext(contexts.SetRetryable(t.Context(), true), "", "", nil)
+			require.NoError(t, err)
+
+			res, err := client.Do(req)
 			if tt.err != "" {
 				require.EqualError(t, err, tt.err)
 			} else {
@@ -118,7 +122,7 @@ func TestClient_context(t *testing.T) {
 		client := New()
 		client.doer = &testDoer{err: io.ErrUnexpectedEOF}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		ctx, cancel := context.WithTimeout(contexts.SetRetryable(t.Context(), true), 100*time.Millisecond)
 		defer cancel()
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPut, "", nil)
@@ -132,7 +136,7 @@ func TestClient_context(t *testing.T) {
 		client := New()
 		client.doer = &testDoer{err: io.ErrUnexpectedEOF}
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(contexts.SetRetryable(t.Context(), true))
 		cancel()
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPut, "", nil)

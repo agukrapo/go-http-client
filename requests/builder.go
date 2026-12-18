@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+
+	"github.com/agukrapo/go-http-client/internal/contexts"
 )
 
 type headerValue struct {
@@ -20,49 +22,55 @@ type Builder struct {
 	body    io.Reader
 	headers []headerValue
 	errors  []error
+
+	retryable bool
 }
 
 // New creates a new Builder.
 func New(url string) *Builder {
-	return &Builder{
-		url:    url,
-		method: http.MethodGet,
-	}
+	return new(Builder{
+		url: url,
+	}).Method(http.MethodGet)
 }
 
 // Method sets the request method (default get).
 func (b *Builder) Method(method string) *Builder {
 	b.method = method
 
+	switch method {
+	case http.MethodGet,
+		http.MethodHead,
+		http.MethodOptions,
+		http.MethodTrace,
+		http.MethodPut,
+		http.MethodDelete,
+		"QUERY":
+		b.retryable = true
+	default:
+		b.retryable = false
+	}
+
 	return b
 }
 
 // Post sets the request method to POST.
 func (b *Builder) Post() *Builder {
-	b.method = http.MethodPost
-
-	return b
+	return b.Method(http.MethodPost)
 }
 
 // Put sets the request method to PUT.
 func (b *Builder) Put() *Builder {
-	b.method = http.MethodPut
-
-	return b
+	return b.Method(http.MethodPut)
 }
 
 // Patch sets the request method to PATCH.
 func (b *Builder) Patch() *Builder {
-	b.method = http.MethodPatch
-
-	return b
+	return b.Method(http.MethodPatch)
 }
 
 // Delete sets the request method to DELETE.
 func (b *Builder) Delete() *Builder {
-	b.method = http.MethodDelete
-
-	return b
+	return b.Method(http.MethodDelete)
 }
 
 // Body sets the request body.
@@ -102,11 +110,27 @@ func (b *Builder) Headers(values map[string]string) *Builder {
 	return b
 }
 
+// Option represents Build option.
+type Option func(*Builder)
+
+// Retryable represents an Option to specify if the request is retryable.
+func Retryable(value bool) Option {
+	return func(c *Builder) {
+		c.retryable = value
+	}
+}
+
 // Build builds the Request.
-func (b *Builder) Build(ctx context.Context) (*http.Request, error) {
+func (b *Builder) Build(ctx context.Context, options ...Option) (*http.Request, error) {
 	if len(b.errors) != 0 {
 		return nil, errors.Join(b.errors...)
 	}
+
+	for _, o := range options {
+		o(b)
+	}
+
+	ctx = contexts.SetRetryable(ctx, b.retryable)
 
 	req, err := http.NewRequestWithContext(ctx, b.method, b.url, b.body)
 	if err != nil {

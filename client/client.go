@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/agukrapo/go-http-client/internal/contexts"
 )
 
 type doer interface {
@@ -61,11 +63,11 @@ func New(opts ...Option) *Client {
 }
 
 // Do sends an HTTP request and returns an HTTP response.
-func (c *Client) Do(req *http.Request) (res *http.Response, err error) {
+func (c *Client) Do(req *http.Request) (resp *http.Response, err error) {
 	for range attempts(req.Context(), c.retries, c.waitTime) {
-		res, err = c.doer.Do(req)
-		if !shouldRetry(res, err) {
-			return res, err
+		resp, err = c.doer.Do(req)
+		if !shouldRetry(req, resp, err) {
+			return resp, err
 		}
 	}
 
@@ -73,10 +75,14 @@ func (c *Client) Do(req *http.Request) (res *http.Response, err error) {
 		err = req.Context().Err()
 	}
 
-	return res, err
+	return resp, err
 }
 
-func shouldRetry(res *http.Response, err error) bool {
+func shouldRetry(req *http.Request, resp *http.Response, err error) bool {
+	if !contexts.Retryable(req.Context()) {
+		return false
+	}
+
 	switch {
 	case isHttpClientTimeout(err):
 		return true
@@ -84,10 +90,10 @@ func shouldRetry(res *http.Response, err error) bool {
 		return false
 	case err != nil:
 		return true
-	case res == nil:
+	case resp == nil:
 		return false
-	case res.StatusCode == http.StatusRequestTimeout,
-		strings.HasPrefix(strconv.Itoa(res.StatusCode), "5"):
+	case resp.StatusCode == http.StatusRequestTimeout,
+		strings.HasPrefix(strconv.Itoa(resp.StatusCode), "5"):
 		return true
 	default:
 		return false

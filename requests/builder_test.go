@@ -7,40 +7,46 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agukrapo/go-http-client/internal/contexts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func Test_builder(t *testing.T) {
 	t.Run("method", func(t *testing.T) {
-		req, err := New("_url").Method(http.MethodTrace).Build(t.Context())
+		req, err := New("_url").Method(http.MethodTrace).Build(t.Context(), Retryable(false))
 		require.NoError(t, err)
 
 		assert.Equal(t, http.MethodTrace, req.Method)
+		assert.False(t, contexts.Retryable(req.Context()))
 	})
 	t.Run("post", func(t *testing.T) {
 		req, err := New("_url").Post().Build(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, http.MethodPost, req.Method)
+		assert.False(t, contexts.Retryable(req.Context()))
 	})
 	t.Run("put", func(t *testing.T) {
 		req, err := New("_url").Put().Build(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, http.MethodPut, req.Method)
+		assert.True(t, contexts.Retryable(req.Context()))
 	})
 	t.Run("patch", func(t *testing.T) {
 		req, err := New("_url").Patch().Build(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, http.MethodPatch, req.Method)
+		assert.False(t, contexts.Retryable(req.Context()))
 	})
 	t.Run("delete", func(t *testing.T) {
 		req, err := New("_url").Delete().Build(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, http.MethodDelete, req.Method)
+		assert.True(t, contexts.Retryable(req.Context()))
 	})
 	t.Run("body", func(t *testing.T) {
 		req, err := New("_url").Body(strings.NewReader("_body")).Build(t.Context())
